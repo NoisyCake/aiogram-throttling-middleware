@@ -40,6 +40,3 @@ class ThrottlingService:
             return False
         
         return True
-
-
-throttling_service = ThrottlingService()
