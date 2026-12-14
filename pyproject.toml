@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+[project]
+name = "aiogram-throttling-middleware"
+dynamic = ["version"]
+description = "Throttling middleware which works with Aiogram Messages and Callbacks"
+readme = "README.md"
+authors = [
+    { name = "noisycake" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "aiogram>=3.34.0",
+    "redis>=8.2.0",
+]
+
+[tool.hatch.version]
+source = "vcs"
+
+[tool.ruff.lint]
+ignore = ["I001", "UP017", "B008", "TRY203", "PLC0206", "RUF012"]
