@@ -1,0 +1,20 @@
+name: Check Python Code
+
+on: push
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - run: uv sync
+
+      - run: uv run pyright

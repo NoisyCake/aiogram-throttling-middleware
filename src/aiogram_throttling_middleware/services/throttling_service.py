@@ -9,8 +9,10 @@ logger = logging.getLogger(__name__)
 
 
 class ThrottlingService:
-    def __init__(self, redis: Redis):
+    def __init__(self, redis: Redis | None):
         self.redis = redis
+        if redis is None:
+            raise NotImplementedError
     
     
     async def set_window(
@@ -21,21 +23,64 @@ class ThrottlingService:
         action_on_limit_hit: Callable[..., Awaitable[object]] | None = None,
         *args: Any, **kwargs: Any
     ) -> bool:
+        if self.redis is not None:
+            return await self._set_window_with_redis(
+                *args,
+                redis=self.redis,
+                name=name,
+                window_size=window_size,
+                window_limit=window_limit,
+                user_tg_id=user_tg_id,
+                action_on_limit_hit=action_on_limit_hit,
+                **kwargs
+            )
+        else:
+            return await self._set_window_default(
+                *args,
+                name=name,
+                window_size=window_size,
+                window_limit=window_limit,
+                user_tg_id=user_tg_id,
+                action_on_limit_hit=action_on_limit_hit,
+                **kwargs
+            )
+    
+    
+    async def _set_window_default(
+        self,
+        name: str,
+        window_size: int, window_limit: int,
+        user_tg_id: int,
+        action_on_limit_hit: Callable[..., Awaitable[object]] | None = None,
+        *args: Any, **kwargs: Any
+    ) -> bool:
+        raise NotImplementedError
+    
+    
+    async def _set_window_with_redis(
+        self,
+        redis: Redis,
+        name: str,
+        window_size: int, window_limit: int,
+        user_tg_id: int,
+        action_on_limit_hit: Callable[..., Awaitable[object]] | None = None,
+        *args: Any, **kwargs: Any
+    ) -> bool:
         key_name = f"throttling:{user_tg_id}:{name}"
-        count = await self.redis.hincrby(key_name, 'count')
+        count = await redis.hincrby(key_name, 'count')
         
         if count == 1:
-            await self.redis.expire(key_name, window_size)
+            await redis.expire(key_name, window_size)
                    
         if count > window_limit:
             if (
                 action_on_limit_hit is not None
-                and await self.redis.hsetnx(key_name, 'message_sent', 1)
+                and await redis.hsetnx(key_name, 'message_sent', 1)
             ):
                 await action_on_limit_hit(*args, **kwargs)
                 logger.debug(f"Throttle message send for window {name}")
             
-            await self.redis.expire(key_name, window_size)
+            await redis.expire(key_name, window_size)
             
             logger.debug(f"Throttling for window {name}")
             return False

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "aiogram-throttling-middleware"
 dynamic = ["version"]
-description = "Throttling middleware which works with Aiogram Messages and Callbacks"
+description = "Throttling middleware which works with Aiogram Updates"
 readme = "README.md"
 authors = [
     { name = "noisycake" }
@@ -14,6 +14,11 @@ requires-python = ">=3.12"
 dependencies = [
     "aiogram>=3.34.0",
     "redis>=8.2.0",
+]
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.414",
 ]
 
 [tool.hatch.version]
