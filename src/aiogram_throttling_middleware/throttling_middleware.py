@@ -16,9 +16,9 @@ logger = logging.getLogger(__name__)
 class ThrottlingMiddleware(BaseMiddleware):
     def __init__(
         self,
-        redis: Redis | None = None,
         window1_size: int = 1, window1_limit: int = 3,
         window2_size: int = 10, window2_limit: int = 8,
+        redis: Redis | None = None,
         action_on_limit_hit: Callable[..., Awaitable[object]] | None = None,
         updates_to_throttle: tuple[type[throttle_schemas.ATMUpdate], ...] = (
             throttle_schemas.ATMMessage,

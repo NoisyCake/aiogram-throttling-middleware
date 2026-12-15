@@ -1,3 +1,4 @@
+import time
 import logging
 from typing import Any
 from collections.abc import Callable, Awaitable
@@ -12,7 +13,7 @@ class ThrottlingService:
     def __init__(self, redis: Redis | None):
         self.redis = redis
         if redis is None:
-            raise NotImplementedError
+            self.throttling: dict[str, dict[str, int | float]] = {}
     
     
     async def set_window(
@@ -54,7 +55,31 @@ class ThrottlingService:
         action_on_limit_hit: Callable[..., Awaitable[object]] | None = None,
         *args: Any, **kwargs: Any
     ) -> bool:
-        raise NotImplementedError
+        key_name = f"{user_tg_id}:{name}"
+        user_dict = self.throttling.setdefault(key_name, {'count': 0})
+        user_dict['count'] += 1
+        count = user_dict['count']
+        
+        if count == 1:
+            user_dict['last_activity_time'] = time.perf_counter()
+        
+        if time.perf_counter() - user_dict['last_activity_time'] > window_size:
+            user_dict['count'] = 1
+            count = 1
+        
+        if count > window_limit:
+            if (
+                action_on_limit_hit is not None
+                and user_dict['message_sent'] == 1
+            ):
+                await action_on_limit_hit(*args, **kwargs)
+                logger.debug(f"Throttle message send for window {name}")
+            
+            user_dict['last_activity_time'] = time.perf_counter()
+            logger.debug(f"Throttling for window {name}")
+            return False
+        
+        return True
     
     
     async def _set_window_with_redis(
