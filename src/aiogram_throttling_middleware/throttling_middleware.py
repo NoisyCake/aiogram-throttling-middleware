@@ -1,12 +1,12 @@
 import logging
 from typing import Any
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable, Awaitable
 
-from redis import Redis
+from redis.asyncio import Redis
 from aiogram import BaseMiddleware
 from aiogram.types import Update, TelegramObject
 
-from .schemas import throttle_shemas
+from .schemas import throttle_schemas
 from .services.throttling_service import ThrottlingService
 
 
@@ -19,14 +19,14 @@ class ThrottlingMiddleware(BaseMiddleware):
         redis: Redis,
         window1_size: int = 1, window1_limit: int = 3,
         window2_size: int = 10, window2_limit: int = 8,
-        action_on_limit_hit: Awaitable | None = None,
-        updates_to_throttle: tuple[Update] = (
-            throttle_shemas.ATMMessage,
-            throttle_shemas.ATMEditedMessage,
-            throttle_shemas.ATMCallbackQuery,
-            throttle_shemas.ATMWidgetQuery
+        action_on_limit_hit: Callable[..., Awaitable[object]] | None = None,
+        updates_to_throttle: tuple[type[throttle_schemas.ATMUpdate], ...] = (
+            throttle_schemas.ATMMessage,
+            throttle_schemas.ATMEditedMessage,
+            throttle_schemas.ATMCallbackQuery,
+            throttle_schemas.ATMWidgetQuery
         ),
-        *args, **kwargs
+        *args: Any, **kwargs: Any
     ):
         self.throttling_service = ThrottlingService(redis)
         self.window1_size = window1_size
@@ -42,9 +42,12 @@ class ThrottlingMiddleware(BaseMiddleware):
     async def __call__(
         self,
         handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
-        event: Update,
+        event: TelegramObject,
         data: dict[str, Any]
     ):
+        if not isinstance(event, Update):
+            return await handler(event, data)
+        
         user_id = self.get_user_tg_id_from_update(event)
         if user_id is None:
             return await handler(event, data)
@@ -76,54 +79,65 @@ class ThrottlingMiddleware(BaseMiddleware):
     
     def get_user_tg_id_from_update(self, event: Update) -> int | None:
         if event.message:
-            update = throttle_shemas.ATMMessage(event.message.from_user.id)
+            
             # Do not throttle albums
             if event.message.media_group_id is not None:
                 return None
+            if event.message.from_user is None:
+                return None
+            update = throttle_schemas.ATMMessage(event.message.from_user.id)
         elif event.edited_message:
-            update = throttle_shemas.ATMEditedMessage(
+            if event.edited_message.from_user is None:
+                return None
+            update = throttle_schemas.ATMEditedMessage(
                 event.edited_message.from_user.id
             )
         elif event.guest_message:
-            update = throttle_shemas.ATMGuestMessage(
+            if event.guest_message.from_user is None:
+                return None
+            update = throttle_schemas.ATMGuestMessage(
                 event.guest_message.from_user.id
             )
         elif event.message_reaction:
             user = event.message_reaction.user
             if user is None:
                 return None
-            update = throttle_shemas.ATMMessageReaction(user.id)
+            update = throttle_schemas.ATMMessageReaction(user.id)
         elif event.callback_query:
-            update = throttle_shemas.ATMCallbackQuery(
+            update = throttle_schemas.ATMCallbackQuery(
                 event.callback_query.from_user.id
             )
         elif event.widget_query:
-            update = throttle_shemas.ATMWidgetQuery(
+            update = throttle_schemas.ATMWidgetQuery(
                 event.widget_query.from_user.id
             )
         elif event.shared_widget_query:
-            update = throttle_shemas.ATMSharedWidgetQuery(
+            update = throttle_schemas.ATMSharedWidgetQuery(
                 event.shared_widget_query.from_user.id
             )
         elif event.poll_answer:
             user = event.poll_answer.user
             if user is None:
                 return None
-            update = throttle_shemas.ATMPollAnswer(user.id)
+            update = throttle_schemas.ATMPollAnswer(user.id)
         elif event.chosen_inline_result:
-            update = throttle_shemas.ATMChosenInlineResult(
+            update = throttle_schemas.ATMChosenInlineResult(
                 event.chosen_inline_result.from_user.id
             )
         elif event.chat_join_request:
-            update = throttle_shemas.ATMChatJoinRequest(
+            update = throttle_schemas.ATMChatJoinRequest(
                 event.chat_join_request.from_user.id
             )
         elif event.business_message:
-            update = throttle_shemas.ATMBusinessMessage(
+            if event.business_message.from_user is None:
+                return None
+            update = throttle_schemas.ATMBusinessMessage(
                 event.business_message.from_user.id
             )
         elif event.edited_business_message:
-            update = throttle_shemas.ATMEditedBusinessMessage(
+            if event.edited_business_message.from_user is None:
+                return None
+            update = throttle_schemas.ATMEditedBusinessMessage(
                 event.edited_business_message.from_user.id
             )
         else:

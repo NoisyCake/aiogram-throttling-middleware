@@ -21,3 +21,6 @@ source = "vcs"
 
 [tool.ruff.lint]
 ignore = ["I001", "UP017", "B008", "TRY203", "PLC0206", "RUF012"]
+
+[tool.pyright]
+typeCheckingMode = "strict"

@@ -1,5 +1,6 @@
 import logging
-from collections.abc import Awaitable
+from typing import Any
+from collections.abc import Callable, Awaitable
 
 from redis.asyncio import Redis
 
@@ -17,8 +18,8 @@ class ThrottlingService:
         name: str,
         window_size: int, window_limit: int,
         user_tg_id: int,
-        action_on_limit_hit: Awaitable | None = None,
-        *args, **kwargs
+        action_on_limit_hit: Callable[..., Awaitable[object]] | None = None,
+        *args: Any, **kwargs: Any
     ) -> bool:
         key_name = f"throttling:{user_tg_id}:{name}"
         count = await self.redis.hincrby(key_name, 'count')
