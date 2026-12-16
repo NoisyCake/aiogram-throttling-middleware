@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any, TYPE_CHECKING
-from collections.abc import Callable, Awaitable
+from collections.abc import Iterable, Callable, Awaitable
 
 from aiogram import BaseMiddleware
 from aiogram.types import Update, TelegramObject
@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from redis.asyncio import Redis
 
 from . import updates
-from .storage import ThrottlingService
+from .storage import ThrottlingStorage
 
 
 logger = logging.getLogger(__name__)
@@ -21,6 +21,7 @@ class ThrottlingMiddleware(BaseMiddleware):
         self,
         window1_size: int = 1, window1_limit: int = 3,
         window2_size: int = 10, window2_limit: int = 8,
+        bypass_user_ids: Iterable[int] | None = None,
         redis: Redis | None = None,
         action_on_limit_hit: Callable[..., Awaitable[object]] | None = None,
         pass_user_tg_id_to_action: bool = False,
@@ -32,11 +33,12 @@ class ThrottlingMiddleware(BaseMiddleware):
         ),
         *args: Any, **kwargs: Any
     ):
-        self.throttling_service = ThrottlingService(redis)
+        self.throttling_storage = ThrottlingStorage(redis)
         self.window1_size = window1_size
         self.window1_limit = window1_limit
         self.window2_size = window2_size
         self.window2_limit = window2_limit
+        self.bypass_user_ids = frozenset(bypass_user_ids or ())
         self.action_on_limit_hit = action_on_limit_hit
         self.pass_user_tg_id_to_action = pass_user_tg_id_to_action
         self.updates_to_throttle = updates_to_throttle
@@ -54,10 +56,13 @@ class ThrottlingMiddleware(BaseMiddleware):
             return await handler(event, data)
         
         user_id = self.get_user_tg_id_from_update(event)
-        if user_id is None:
+        if (
+            user_id is None
+            or user_id in self.bypass_user_ids
+        ):
             return await handler(event, data)
         
-        result1 = await self.throttling_service.set_window(
+        result1 = await self.throttling_storage.set_window(
             name='window1',
             window_size=self.window1_size,
             window_limit=self.window1_limit,
@@ -66,7 +71,7 @@ class ThrottlingMiddleware(BaseMiddleware):
         if not result1:
             return
         
-        result2 = await self.throttling_service.set_window(
+        result2 = await self.throttling_storage.set_window(
             *self.args,
             name='window2',
             window_size=self.window2_size,

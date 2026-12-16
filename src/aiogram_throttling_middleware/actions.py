@@ -2,7 +2,7 @@ from aiogram import Bot
 from aiogram.types import InputRichMessage
 
 
-class ActionsService:
+class Actions:
     async def atm_send_message(
         self, bot: Bot,
         message: str | None = None,
@@ -32,4 +32,4 @@ class ActionsService:
             )
 
 
-actions = ActionsService()
+actions = Actions()

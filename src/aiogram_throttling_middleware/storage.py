@@ -15,7 +15,7 @@ from .actions import actions
 logger = logging.getLogger(__name__)
 
 
-class ThrottlingService:
+class ThrottlingStorage:
     def __init__(self, redis: Redis | None):
         self.redis = redis
         
@@ -156,8 +156,7 @@ class ThrottlingService:
             await action(
                 *args, user_tg_id=user_tg_id, **kwargs
             )
-        elif action is not None:
-            await action(*args, **kwargs)
+        await action(*args, **kwargs)
         logger.debug(f"Throttle action completed for window {window_name}")
     
     
