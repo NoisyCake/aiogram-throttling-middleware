@@ -1,5 +1,6 @@
 import time
 import logging
+import asyncio
 from typing import Any
 from collections.abc import Callable, Awaitable
 
@@ -15,6 +16,8 @@ class ThrottlingService:
         
         if redis is None:
             self.throttling: dict[str, dict[str, int | float]] = {}
+            
+            self._cleanup_task = asyncio.create_task(self.__throttling_dict_cleanup_loop())
     
     
     async def set_window(
@@ -114,3 +117,24 @@ class ThrottlingService:
             return False
         
         return True
+    
+    
+    async def __throttling_dict_cleanup_loop(self):
+        while True:
+            await asyncio.sleep(15)
+            
+            keys_to_delete: list[str] = []
+            for key, user_dict in self.throttling.items():
+                last_activity_time: float | None = user_dict.get(
+                    'last_activity_time'
+                )
+                if (
+                    last_activity_time is None
+                    or time.perf_counter() - last_activity_time > 60 * 15
+                ):
+                    keys_to_delete.append(key)
+            
+            if keys_to_delete:
+                for key in keys_to_delete:
+                    self.throttling.pop(key, None)
+                logger.debug("Throttling dict was cleaned")

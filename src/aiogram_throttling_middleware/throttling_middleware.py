@@ -79,7 +79,6 @@ class ThrottlingMiddleware(BaseMiddleware):
     
     def get_user_tg_id_from_update(self, event: Update) -> int | None:
         if event.message:
-            
             # Do not throttle albums
             if event.message.media_group_id is not None:
                 return None
