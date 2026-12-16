@@ -15,6 +15,6 @@ jobs:
 
       - uses: astral-sh/setup-uv@v10.4.2
 
-      - run: uv sync
+      - run: uv sync --extra redis
 
       - run: uv run pyright

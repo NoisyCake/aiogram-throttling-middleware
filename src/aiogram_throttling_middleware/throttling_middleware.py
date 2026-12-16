@@ -1,10 +1,13 @@
+from __future__ import annotations
+
 import logging
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from collections.abc import Callable, Awaitable
 
-from redis.asyncio import Redis
 from aiogram import BaseMiddleware
 from aiogram.types import Update, TelegramObject
+if TYPE_CHECKING:
+    from redis.asyncio import Redis
 
 from .schemas import throttle_schemas
 from .services.throttling_service import ThrottlingService

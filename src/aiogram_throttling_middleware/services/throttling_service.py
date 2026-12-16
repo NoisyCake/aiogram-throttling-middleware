@@ -1,10 +1,13 @@
+from __future__ import annotations
+
 import time
 import logging
 import asyncio
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from collections.abc import Callable, Awaitable
 
-from redis.asyncio import Redis
+if TYPE_CHECKING:
+    from redis.asyncio import Redis
 
 
 logger = logging.getLogger(__name__)
