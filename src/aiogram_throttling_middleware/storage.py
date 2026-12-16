@@ -78,6 +78,7 @@ class ThrottlingStorage:
         if time.perf_counter() - user_dict['last_activity_time'] > window_size:
             user_dict['last_activity_time'] = time.perf_counter()
             user_dict['count'] = 1
+            user_dict['message_sent'] = 0
             count = 1
         
         if count > window_limit:
@@ -149,14 +150,11 @@ class ThrottlingStorage:
         *args: Any, **kwargs: Any
     ):
         if action == actions.atm_send_message:
-            await actions.send_message(
-                *args, user_tg_id=user_tg_id, **kwargs
-            )
+            await actions.send_message(*args, user_tg_id=user_tg_id, **kwargs)
         elif pass_user_tg_id:
-            await action(
-                *args, user_tg_id=user_tg_id, **kwargs
-            )
-        await action(*args, **kwargs)
+            await action(*args, user_tg_id=user_tg_id, **kwargs)
+        else:
+            await action(*args, **kwargs)
         logger.debug(f"Throttle action completed for window {window_name}")
     
     
