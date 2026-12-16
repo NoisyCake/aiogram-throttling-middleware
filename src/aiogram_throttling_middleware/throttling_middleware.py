@@ -9,8 +9,8 @@ from aiogram.types import Update, TelegramObject
 if TYPE_CHECKING:
     from redis.asyncio import Redis
 
-from .schemas import throttle_schemas
-from .services.throttling_service import ThrottlingService
+from . import updates
+from .storage import ThrottlingService
 
 
 logger = logging.getLogger(__name__)
@@ -23,11 +23,12 @@ class ThrottlingMiddleware(BaseMiddleware):
         window2_size: int = 10, window2_limit: int = 8,
         redis: Redis | None = None,
         action_on_limit_hit: Callable[..., Awaitable[object]] | None = None,
-        updates_to_throttle: tuple[type[throttle_schemas.ATMUpdate], ...] = (
-            throttle_schemas.ATMMessage,
-            throttle_schemas.ATMEditedMessage,
-            throttle_schemas.ATMCallbackQuery,
-            throttle_schemas.ATMWidgetQuery
+        pass_user_tg_id_to_action: bool = False,
+        updates_to_throttle: tuple[type[updates.ATMUpdate], ...] = (
+            updates.ATMMessage,
+            updates.ATMEditedMessage,
+            updates.ATMCallbackQuery,
+            updates.ATMWidgetQuery
         ),
         *args: Any, **kwargs: Any
     ):
@@ -37,6 +38,7 @@ class ThrottlingMiddleware(BaseMiddleware):
         self.window2_size = window2_size
         self.window2_limit = window2_limit
         self.action_on_limit_hit = action_on_limit_hit
+        self.pass_user_tg_id_to_action = pass_user_tg_id_to_action
         self.updates_to_throttle = updates_to_throttle
         self.args = args
         self.kwargs = kwargs
@@ -71,6 +73,7 @@ class ThrottlingMiddleware(BaseMiddleware):
             window_limit=self.window2_limit,
             user_tg_id=user_id,
             action_on_limit_hit=self.action_on_limit_hit,
+            pass_user_tg_id_to_action=self.pass_user_tg_id_to_action,
             **self.kwargs
         )
         if not result2:
@@ -87,59 +90,59 @@ class ThrottlingMiddleware(BaseMiddleware):
                 return None
             if event.message.from_user is None:
                 return None
-            update = throttle_schemas.ATMMessage(event.message.from_user.id)
+            update = updates.ATMMessage(event.message.from_user.id)
         elif event.edited_message:
             if event.edited_message.from_user is None:
                 return None
-            update = throttle_schemas.ATMEditedMessage(
+            update = updates.ATMEditedMessage(
                 event.edited_message.from_user.id
             )
         elif event.guest_message:
             if event.guest_message.from_user is None:
                 return None
-            update = throttle_schemas.ATMGuestMessage(
+            update = updates.ATMGuestMessage(
                 event.guest_message.from_user.id
             )
         elif event.message_reaction:
             user = event.message_reaction.user
             if user is None:
                 return None
-            update = throttle_schemas.ATMMessageReaction(user.id)
+            update = updates.ATMMessageReaction(user.id)
         elif event.callback_query:
-            update = throttle_schemas.ATMCallbackQuery(
+            update = updates.ATMCallbackQuery(
                 event.callback_query.from_user.id
             )
         elif event.widget_query:
-            update = throttle_schemas.ATMWidgetQuery(
+            update = updates.ATMWidgetQuery(
                 event.widget_query.from_user.id
             )
         elif event.shared_widget_query:
-            update = throttle_schemas.ATMSharedWidgetQuery(
+            update = updates.ATMSharedWidgetQuery(
                 event.shared_widget_query.from_user.id
             )
         elif event.poll_answer:
             user = event.poll_answer.user
             if user is None:
                 return None
-            update = throttle_schemas.ATMPollAnswer(user.id)
+            update = updates.ATMPollAnswer(user.id)
         elif event.chosen_inline_result:
-            update = throttle_schemas.ATMChosenInlineResult(
+            update = updates.ATMChosenInlineResult(
                 event.chosen_inline_result.from_user.id
             )
         elif event.chat_join_request:
-            update = throttle_schemas.ATMChatJoinRequest(
+            update = updates.ATMChatJoinRequest(
                 event.chat_join_request.from_user.id
             )
         elif event.business_message:
             if event.business_message.from_user is None:
                 return None
-            update = throttle_schemas.ATMBusinessMessage(
+            update = updates.ATMBusinessMessage(
                 event.business_message.from_user.id
             )
         elif event.edited_business_message:
             if event.edited_business_message.from_user is None:
                 return None
-            update = throttle_schemas.ATMEditedBusinessMessage(
+            update = updates.ATMEditedBusinessMessage(
                 event.edited_business_message.from_user.id
             )
         else:
