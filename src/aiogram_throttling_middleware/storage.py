@@ -9,18 +9,22 @@ from collections.abc import Callable, Awaitable
 if TYPE_CHECKING:
     from redis.asyncio import Redis
 
+from .actions import actions
+
 
 logger = logging.getLogger(__name__)
 
 
-class ThrottlingService:
+class ThrottlingStorage:
     def __init__(self, redis: Redis | None):
         self.redis = redis
         
         if redis is None:
             self.throttling: dict[str, dict[str, int | float]] = {}
             
-            self._cleanup_task = asyncio.create_task(self.__throttling_dict_cleanup_loop())
+            self._cleanup_task = asyncio.create_task(
+                self.__throttling_dict_cleanup_loop()
+            )
     
     
     async def set_window(
@@ -60,6 +64,7 @@ class ThrottlingService:
         window_size: int, window_limit: int,
         user_tg_id: int,
         action_on_limit_hit: Callable[..., Awaitable[object]] | None = None,
+        pass_user_tg_id_to_action: bool = False,
         *args: Any, **kwargs: Any
     ) -> bool:
         key_name = f"{user_tg_id}:{name}"
@@ -84,8 +89,14 @@ class ThrottlingService:
                 and user_dict.get('message_sent') != 1
             ):
                 user_dict['message_sent'] = 1
-                await action_on_limit_hit(*args, **kwargs)
-                logger.debug(f"Throttle message send for window {name}")
+                await self.__perform_action(
+                    *args,
+                    window_name=name,
+                    user_tg_id=user_tg_id,
+                    action=action_on_limit_hit,
+                    pass_user_tg_id=pass_user_tg_id_to_action,
+                    **kwargs
+                )
             return False
         
         return True
@@ -98,6 +109,7 @@ class ThrottlingService:
         window_size: int, window_limit: int,
         user_tg_id: int,
         action_on_limit_hit: Callable[..., Awaitable[object]] | None = None,
+        pass_user_tg_id_to_action: bool = False,
         *args: Any, **kwargs: Any
     ) -> bool:
         key_name = f"throttling:{user_tg_id}:{name}"
@@ -111,8 +123,14 @@ class ThrottlingService:
                 action_on_limit_hit is not None
                 and await redis.hsetnx(key_name, 'message_sent', 1)
             ):
-                await action_on_limit_hit(*args, **kwargs)
-                logger.debug(f"Throttle message send for window {name}")
+                await self.__perform_action(
+                    *args,
+                    window_name=name,
+                    user_tg_id=user_tg_id,
+                    action=action_on_limit_hit,
+                    pass_user_tg_id=pass_user_tg_id_to_action,
+                    **kwargs
+                )
             
             await redis.expire(key_name, window_size)
             
@@ -122,9 +140,29 @@ class ThrottlingService:
         return True
     
     
+    async def __perform_action(
+        self,
+        window_name: str,
+        user_tg_id: int,
+        action: Callable[..., Awaitable[object]],
+        pass_user_tg_id: bool = False,
+        *args: Any, **kwargs: Any
+    ):
+        if action == actions.atm_send_message:
+            await actions.send_message(
+                *args, user_tg_id=user_tg_id, **kwargs
+            )
+        elif pass_user_tg_id:
+            await action(
+                *args, user_tg_id=user_tg_id, **kwargs
+            )
+        await action(*args, **kwargs)
+        logger.debug(f"Throttle action completed for window {window_name}")
+    
+    
     async def __throttling_dict_cleanup_loop(self):
         while True:
-            await asyncio.sleep(15)
+            await asyncio.sleep(60 * 15)
             
             keys_to_delete: list[str] = []
             for key, user_dict in self.throttling.items():
