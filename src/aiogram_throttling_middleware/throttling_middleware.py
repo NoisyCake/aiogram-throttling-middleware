@@ -1,10 +1,13 @@
+from __future__ import annotations
+
 import logging
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from collections.abc import Callable, Awaitable
 
-from redis.asyncio import Redis
 from aiogram import BaseMiddleware
 from aiogram.types import Update, TelegramObject
+if TYPE_CHECKING:
+    from redis.asyncio import Redis
 
 from .schemas import throttle_schemas
 from .services.throttling_service import ThrottlingService
@@ -16,9 +19,9 @@ logger = logging.getLogger(__name__)
 class ThrottlingMiddleware(BaseMiddleware):
     def __init__(
         self,
-        redis: Redis | None = None,
         window1_size: int = 1, window1_limit: int = 3,
         window2_size: int = 10, window2_limit: int = 8,
+        redis: Redis | None = None,
         action_on_limit_hit: Callable[..., Awaitable[object]] | None = None,
         updates_to_throttle: tuple[type[throttle_schemas.ATMUpdate], ...] = (
             throttle_schemas.ATMMessage,
@@ -79,7 +82,6 @@ class ThrottlingMiddleware(BaseMiddleware):
     
     def get_user_tg_id_from_update(self, event: Update) -> int | None:
         if event.message:
-            
             # Do not throttle albums
             if event.message.media_group_id is not None:
                 return None
