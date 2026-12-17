@@ -1,5 +1,5 @@
 from . import updates
-from .actions import actions
+from . import actions
 from .middleware import ThrottlingMiddleware
 
 

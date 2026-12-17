@@ -3,13 +3,13 @@ from __future__ import annotations
 import time
 import logging
 import asyncio
-from typing import Any, TYPE_CHECKING
-from collections.abc import Callable, Awaitable
+from typing import TYPE_CHECKING
 
+from aiogram import Bot
 if TYPE_CHECKING:
     from redis.asyncio import Redis
 
-from .actions import actions
+from .actions import Context, BaseAction
 
 
 logger = logging.getLogger(__name__)
@@ -29,43 +29,40 @@ class ThrottlingStorage:
     
     async def set_window(
         self,
+        bot: Bot,
         name: str,
         window_size: int, window_limit: int,
         user_tg_id: int,
-        action_on_limit_hit: Callable[..., Awaitable[object]] | None = None,
-        *args: Any, **kwargs: Any
+        action_on_limit_hit: BaseAction | None = None
     ) -> bool:
         if self.redis is not None:
             return await self._set_window_with_redis(
-                *args,
+                bot=bot,
                 redis=self.redis,
                 name=name,
                 window_size=window_size,
                 window_limit=window_limit,
                 user_tg_id=user_tg_id,
-                action_on_limit_hit=action_on_limit_hit,
-                **kwargs
+                action_on_limit_hit=action_on_limit_hit
             )
         else:
             return await self._set_window_default(
-                *args,
+                bot=bot,
                 name=name,
                 window_size=window_size,
                 window_limit=window_limit,
                 user_tg_id=user_tg_id,
-                action_on_limit_hit=action_on_limit_hit,
-                **kwargs
+                action_on_limit_hit=action_on_limit_hit
             )
     
     
     async def _set_window_default(
         self,
+        bot: Bot,
         name: str,
         window_size: int, window_limit: int,
         user_tg_id: int,
-        action_on_limit_hit: Callable[..., Awaitable[object]] | None = None,
-        pass_user_tg_id_to_action: bool = False,
-        *args: Any, **kwargs: Any
+        action_on_limit_hit: BaseAction | None = None
     ) -> bool:
         key_name = f"{user_tg_id}:{name}"
         user_dict = self.throttling.setdefault(key_name, {})
@@ -91,12 +88,10 @@ class ThrottlingStorage:
             ):
                 user_dict['message_sent'] = 1
                 await self.__perform_action(
-                    *args,
+                    bot=bot,
                     window_name=name,
                     user_tg_id=user_tg_id,
-                    action=action_on_limit_hit,
-                    pass_user_tg_id=pass_user_tg_id_to_action,
-                    **kwargs
+                    action=action_on_limit_hit
                 )
             return False
         
@@ -105,13 +100,12 @@ class ThrottlingStorage:
     
     async def _set_window_with_redis(
         self,
+        bot: Bot,
         redis: Redis,
         name: str,
         window_size: int, window_limit: int,
         user_tg_id: int,
-        action_on_limit_hit: Callable[..., Awaitable[object]] | None = None,
-        pass_user_tg_id_to_action: bool = False,
-        *args: Any, **kwargs: Any
+        action_on_limit_hit: BaseAction | None = None
     ) -> bool:
         key_name = f"throttling:{user_tg_id}:{name}"
         count = await redis.hincrby(key_name, 'count')
@@ -125,12 +119,10 @@ class ThrottlingStorage:
                 and await redis.hsetnx(key_name, 'message_sent', 1)
             ):
                 await self.__perform_action(
-                    *args,
+                    bot=bot,
                     window_name=name,
                     user_tg_id=user_tg_id,
-                    action=action_on_limit_hit,
-                    pass_user_tg_id=pass_user_tg_id_to_action,
-                    **kwargs
+                    action=action_on_limit_hit
                 )
             
             await redis.expire(key_name, window_size)
@@ -143,18 +135,15 @@ class ThrottlingStorage:
     
     async def __perform_action(
         self,
+        bot: Bot,
         window_name: str,
         user_tg_id: int,
-        action: Callable[..., Awaitable[object]],
-        pass_user_tg_id: bool = False,
-        *args: Any, **kwargs: Any
+        action: BaseAction
     ):
-        if action == actions.atm_send_message:
-            await actions.send_message(*args, user_tg_id=user_tg_id, **kwargs)
-        elif pass_user_tg_id:
-            await action(*args, user_tg_id=user_tg_id, **kwargs)
-        else:
-            await action(*args, **kwargs)
+        await action.perform_action(context=Context(
+            bot=bot,
+            user_tg_id=user_tg_id
+        ))
         logger.debug(f"Throttle action completed for window {window_name}")
     
     

@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from redis.asyncio import Redis
 
 from . import updates
+from .actions import BaseAction
 from .storage import ThrottlingStorage
 
 
@@ -23,15 +24,13 @@ class ThrottlingMiddleware(BaseMiddleware):
         window2_size: int = 10, window2_limit: int = 8,
         bypass_user_ids: Iterable[int] | None = None,
         redis: Redis | None = None,
-        action_on_limit_hit: Callable[..., Awaitable[object]] | None = None,
-        pass_user_tg_id_to_action: bool = False,
+        action_on_limit_hit: BaseAction | None = None,
         updates_to_throttle: tuple[type[updates.ATMUpdate], ...] = (
             updates.ATMMessage,
             updates.ATMEditedMessage,
             updates.ATMCallbackQuery,
             updates.ATMWidgetQuery
-        ),
-        *args: Any, **kwargs: Any
+        )
     ):
         self.throttling_storage = ThrottlingStorage(redis)
         self.window1_size = window1_size
@@ -40,10 +39,7 @@ class ThrottlingMiddleware(BaseMiddleware):
         self.window2_limit = window2_limit
         self.bypass_user_ids = frozenset(bypass_user_ids or ())
         self.action_on_limit_hit = action_on_limit_hit
-        self.pass_user_tg_id_to_action = pass_user_tg_id_to_action
         self.updates_to_throttle = updates_to_throttle
-        self.args = args
-        self.kwargs = kwargs
     
     
     async def __call__(
@@ -63,6 +59,7 @@ class ThrottlingMiddleware(BaseMiddleware):
             return await handler(event, data)
         
         result1 = await self.throttling_storage.set_window(
+            bot=data['bot'],
             name='window1',
             window_size=self.window1_size,
             window_limit=self.window1_limit,
@@ -72,14 +69,12 @@ class ThrottlingMiddleware(BaseMiddleware):
             return
         
         result2 = await self.throttling_storage.set_window(
-            *self.args,
+            bot=data['bot'],
             name='window2',
             window_size=self.window2_size,
             window_limit=self.window2_limit,
             user_tg_id=user_id,
-            action_on_limit_hit=self.action_on_limit_hit,
-            pass_user_tg_id_to_action=self.pass_user_tg_id_to_action,
-            **self.kwargs
+            action_on_limit_hit=self.action_on_limit_hit
         )
         if not result2:
             return
