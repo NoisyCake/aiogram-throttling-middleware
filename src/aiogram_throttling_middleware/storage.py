@@ -9,6 +9,7 @@ from aiogram import Bot
 if TYPE_CHECKING:
     from redis.asyncio import Redis
 
+from .window import Window
 from .actions import Context, BaseAction
 
 
@@ -29,42 +30,32 @@ class ThrottlingStorage:
     
     async def set_window(
         self,
+        window: Window,
         bot: Bot,
-        name: str,
-        window_size: int, window_limit: int,
-        user_tg_id: int,
-        action_on_limit_hit: BaseAction | None = None
+        user_tg_id: int
     ) -> bool:
         if self.redis is not None:
             return await self._set_window_with_redis(
+                window=window,
                 bot=bot,
                 redis=self.redis,
-                name=name,
-                window_size=window_size,
-                window_limit=window_limit,
-                user_tg_id=user_tg_id,
-                action_on_limit_hit=action_on_limit_hit
+                user_tg_id=user_tg_id
             )
         else:
             return await self._set_window_default(
+                window=window,
                 bot=bot,
-                name=name,
-                window_size=window_size,
-                window_limit=window_limit,
-                user_tg_id=user_tg_id,
-                action_on_limit_hit=action_on_limit_hit
+                user_tg_id=user_tg_id
             )
     
     
     async def _set_window_default(
         self,
+        window: Window,
         bot: Bot,
-        name: str,
-        window_size: int, window_limit: int,
-        user_tg_id: int,
-        action_on_limit_hit: BaseAction | None = None
+        user_tg_id: int
     ) -> bool:
-        key_name = f"{user_tg_id}:{name}"
+        key_name = f"{user_tg_id}:{window.name}"
         user_dict = self.throttling.setdefault(key_name, {})
         user_dict['count'] = user_dict.get('count', 0) + 1
         count = user_dict['count']
@@ -72,26 +63,26 @@ class ThrottlingStorage:
         if count == 1:
             user_dict['last_activity_time'] = time.perf_counter()
         
-        if time.perf_counter() - user_dict['last_activity_time'] > window_size:
+        if time.perf_counter() - user_dict['last_activity_time'] > window.size:
             user_dict['last_activity_time'] = time.perf_counter()
             user_dict['count'] = 1
             user_dict['message_sent'] = 0
             count = 1
         
-        if count > window_limit:
+        if count > window.limit:
             user_dict['last_activity_time'] = time.perf_counter()
-            logger.debug(f"Throttling for window {name}")
+            logger.debug(f"Throttling for window {window.name}")
             
             if (
-                action_on_limit_hit is not None
+                window.action is not None
                 and user_dict.get('message_sent') != 1
             ):
                 user_dict['message_sent'] = 1
                 await self.__perform_action(
                     bot=bot,
-                    window_name=name,
+                    window_name=window.name,
                     user_tg_id=user_tg_id,
-                    action=action_on_limit_hit
+                    action=window.action
                 )
             return False
         
@@ -100,34 +91,32 @@ class ThrottlingStorage:
     
     async def _set_window_with_redis(
         self,
+        window: Window,
         bot: Bot,
         redis: Redis,
-        name: str,
-        window_size: int, window_limit: int,
-        user_tg_id: int,
-        action_on_limit_hit: BaseAction | None = None
+        user_tg_id: int
     ) -> bool:
-        key_name = f"throttling:{user_tg_id}:{name}"
+        key_name = f"throttling:{user_tg_id}:{window.name}"
         count = await redis.hincrby(key_name, 'count')
         
         if count == 1:
-            await redis.expire(key_name, window_size)
+            await redis.expire(key_name, window.size)
                    
-        if count > window_limit:
+        if count > window.limit:
             if (
-                action_on_limit_hit is not None
+                window.action is not None
                 and await redis.hsetnx(key_name, 'message_sent', 1)
             ):
                 await self.__perform_action(
                     bot=bot,
-                    window_name=name,
+                    window_name=window.name,
                     user_tg_id=user_tg_id,
-                    action=action_on_limit_hit
+                    action=window.action
                 )
             
-            await redis.expire(key_name, window_size)
+            await redis.expire(key_name, window.size)
             
-            logger.debug(f"Throttling for window {name}")
+            logger.debug(f"Throttling for window {window.name}")
             return False
         
         return True
