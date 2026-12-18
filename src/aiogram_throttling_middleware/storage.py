@@ -57,33 +57,30 @@ class ThrottlingStorage:
     ) -> bool:
         key_name = f"{user_tg_id}:{window.name}"
         user_dict = self.throttling.setdefault(key_name, {})
-        user_dict['count'] = user_dict.get('count', 0) + 1
+        now = time.perf_counter()
+        
+        if 'expires_at' not in user_dict or now > user_dict['expires_at']:
+            user_dict['count'] = 0
+            user_dict['expires_at'] = now + window.size
+        
+        user_dict['count'] += 1
         count = user_dict['count']
         
-        if count == 1:
-            user_dict['last_activity_time'] = time.perf_counter()
-        
-        if time.perf_counter() - user_dict['last_activity_time'] > window.size:
-            user_dict['last_activity_time'] = time.perf_counter()
-            user_dict['count'] = 1
-            user_dict['message_sent'] = 0
-            count = 1
-        
         if count > window.limit:
-            user_dict['last_activity_time'] = time.perf_counter()
-            logger.debug(f"Throttling for window {window.name}")
+            if count == window.limit + 1:
+                if window.action is not None:
+                    await self.__perform_action(
+                        bot=bot,
+                        window_name=window.name,
+                        user_tg_id=user_tg_id,
+                        action=window.action
+                    )
+                
+                user_dict['expires_at'] = now + window.effective_mute_duration
+            elif window.extend_mute:
+                user_dict['expires_at'] = now + window.effective_mute_duration
             
-            if (
-                window.action is not None
-                and user_dict.get('message_sent') != 1
-            ):
-                user_dict['message_sent'] = 1
-                await self.__perform_action(
-                    bot=bot,
-                    window_name=window.name,
-                    user_tg_id=user_tg_id,
-                    action=window.action
-                )
+            logger.debug(f"Throttling for window {window.name}")
             return False
         
         return True
@@ -101,20 +98,21 @@ class ThrottlingStorage:
         
         if count == 1:
             await redis.expire(key_name, window.size)
-                   
+        
         if count > window.limit:
-            if (
-                window.action is not None
-                and await redis.hsetnx(key_name, 'message_sent', 1)
-            ):
-                await self.__perform_action(
-                    bot=bot,
-                    window_name=window.name,
-                    user_tg_id=user_tg_id,
-                    action=window.action
-                )
-            
-            await redis.expire(key_name, window.size)
+            if count == window.limit + 1:
+                if window.action is not None:
+                    await self.__perform_action(
+                        bot=bot,
+                        window_name=window.name,
+                        user_tg_id=user_tg_id,
+                        action=window.action
+                    )
+                
+                await redis.expire(key_name, window.effective_mute_duration)
+            else:
+                if window.extend_mute:
+                    await redis.expire(key_name, window.effective_mute_duration)
             
             logger.debug(f"Throttling for window {window.name}")
             return False
@@ -140,15 +138,10 @@ class ThrottlingStorage:
         while True:
             await asyncio.sleep(60 * 15)
             
+            now = time.perf_counter()
             keys_to_delete: list[str] = []
             for key, user_dict in self.throttling.items():
-                last_activity_time: float | None = user_dict.get(
-                    'last_activity_time'
-                )
-                if (
-                    last_activity_time is None
-                    or time.perf_counter() - last_activity_time > 60 * 15
-                ):
+                if now > user_dict.get('expires_at', 0):
                     keys_to_delete.append(key)
             
             if keys_to_delete:
