@@ -7,15 +7,15 @@
 
 # aiogram-throttling-middleware
 
-This package adds a ready-to-use Aiogram middleware for message throttling to your bot's backend.
+This package provides a ready-to-use middleware for throttling updates in Aiogram bots.
 </div>
 
 ## Features
 
-- Throttling with two windows, whose sizes and limits are set on initialization
+- Window-based throttling: the number of windows, their sizes, limits and other parameters are set on initialization
+- Custom actions when window limits are hit
 - A whitelist of users who are never throttled
 - A choice of `dict` or `redis` storage for the middleware
-- Custom actions when limits are hit
 - A filter for the update types to throttle
 
 ## Installation
@@ -32,8 +32,20 @@ uv add aiogram-throttling-middleware
 
 If you use `redis` as storage:
 ```bash
-uv add aiogram-throttling-middleware[redis]
+pip install "aiogram-throttling-middleware[redis]"
 ```
+
+Or:
+
+```bash
+uv add "aiogram-throttling-middleware[redis]"
+```
+
+## How it works
+
+The internals are fairly simple. For every user who sends an update to the bot, the middleware creates windows. If the user sends more than `limit` updates within a window's lifetime (`size`), the middleware drops their further updates for `mute_duration`. If the user sends another update before `mute_duration` is over, depending on `extend_mute`, the middleware either restarts the `mute_duration` countdown or does nothing.
+
+Every feature is described in more detail below. Default values and raised exceptions are documented in the package's docstrings.
 
 ## Usage
 
@@ -76,60 +88,45 @@ if __name__ == "__main__":
 
 ### Windows
 
-The middleware supports 2 windows: a small one for burst spam and a large one for sustained spam. The sizes and limits of both windows are easy to change.
+The middleware supports any number of windows, each with its own size, update limit, mute duration, mute extension setting and an action performed when the limit is hit.
 
 ```python
-ThrottlingMiddleware(
-    window1_size=3,
-    window1_limit=5,
-    window2_size=30,
-    window2_limit=20
-)
-```
-
-The second window's arguments must be strictly greater than the corresponding arguments of the first one, otherwise you may run into unexpected behavior.
-
-When a window's limit is reached, throttling kicks in, and further updates from the user are processed again only after `window_size` has passed. If the user sends another update before `window_size` has passed, the "mute" is extended by `window_size` from the moment the this update was received.
-
-### User whitelist
-
-To exclude users with specific Telegram IDs from throttling, pass those IDs in the `bypass_user_ids` argument.
-
-```python
-ThrottlingMiddleware(
-    bypass_user_ids=[111111111, 222222222]
-)
-```
-
-### Middleware storage
-
-`aiogram-throttling-middleware` supports two kinds of internal storage: `dict`-based and `redis`.
-
-Using `redis` (specifically its async client) is recommended, since it takes care of freeing memory on its own.
-
-```python
-from redis.asyncio import Redis
+from aiogram_throttling_middleware import ThrottlingMiddleware, Window
 
 
 ThrottlingMiddleware(
-    redis=Redis()
+    windows=(
+        Window(
+            name='window1',
+            size=1,
+            limit=3
+        ),
+        Window(
+            name='window2',
+            size=10,
+            limit=8,
+            mute_duration=60,
+            extend_mute=False
+        )
+    )
 )
 ```
 
-The `dict`-based storage uses Python dictionaries (`dict`) to track the number of messages within windows. The dictionary is cleaned up by a background loop.
+> [!TIP]
+> A tip for beginners: keep the default windows, test how the middleware works and adjust them if needed.
 
-### Actions
+#### Actions
 
-The middleware can perform the actions passed to it on the first throttling trigger within the **large window** (no `Action` is provided for the small window).
+Each window can perform the action passed to it at the moment the user gets muted.
 
 To create your own `Action`, define a class that inherits from this package's `BaseAction` class and implement a `perform_action` method with a `context: Context` parameter.
 
-The package already includes the following `Action` for sending a message to the user.
+The package already includes the following `SendMessageAction` for sending a message to the user.
 
 ```python
 from aiogram.types import InputRichMessage
-from aiogram_throttling_middleware import ThrottlingMiddleware
 from aiogram_throttling_middleware.actions import Context, BaseAction
+from aiogram_throttling_middleware import ThrottlingMiddleware, Window
 
 
 class SendMessageAction(BaseAction):
@@ -161,8 +158,13 @@ class SendMessageAction(BaseAction):
 
 
 ThrottlingMiddleware(
-    action_on_limit_hit=SendMessageAction(
-        message="Throttling"
+    windows=(
+        Window(
+            name='window',
+            size=1,
+            limit=3,
+            action=SendMessageAction(message="Throttling")
+        ),
     )
 )
 ```
@@ -171,9 +173,32 @@ ThrottlingMiddleware(
 
 `context` has two attributes you can access inside `perform_action`: `user_tg_id: int`, the sender's Telegram ID, and `bot: Bot`, the instance of your Aiogram bot.
 
+### User whitelist
+
+To exclude users with specific Telegram IDs from throttling, pass those IDs in the `bypass_user_ids` argument.
+
+```python
+ThrottlingMiddleware(bypass_user_ids=[111111111, 222222222])
+```
+
+### Middleware storage
+
+`aiogram-throttling-middleware` supports two kinds of internal storage: `dict`-based and `redis`.
+
+Using `redis` (specifically its async client) is recommended, since it takes care of freeing memory on its own.
+
+```python
+from redis.asyncio import Redis
+
+
+ThrottlingMiddleware(redis=Redis())
+```
+
+The `dict`-based storage uses Python dictionaries (`dict`) to track the number of updates within windows. The dictionary is cleaned up by a background loop.
+
 ### Update filter
 
-Finally, the middleware throttles only the updates passed to it on creation. Changing the list of handled updates from the default to a custom one is simple.
+The middleware throttles only the update types passed to it on creation.
 
 ```python
 from aiogram_throttling_middleware import ThrottlingMiddleware, updates

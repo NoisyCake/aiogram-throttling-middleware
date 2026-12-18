@@ -18,23 +18,20 @@ logger = logging.getLogger(__name__)
 
 
 class ThrottlingMiddleware(BaseMiddleware):
-    DEFAULT_WINDOWS = (
-        Window(
-            name='window1',
-            size=1,
-            limit=3
-        ),
-        Window(
-            name='window2',
-            size=10,
-            limit=8
-        )
-    )
-    
-    
     def __init__(
         self,
-        windows: Iterable[Window] = DEFAULT_WINDOWS,
+        windows: Iterable[Window] = (
+            Window(
+                name='window1',
+                size=1,
+                limit=3
+            ),
+            Window(
+                name='window2',
+                size=10,
+                limit=8
+            )
+        ),
         bypass_user_ids: Iterable[int] | None = None,
         redis: Redis | None = None,
         updates_to_throttle: Iterable[type[updates.ATMUpdate]] = (
@@ -44,6 +41,25 @@ class ThrottlingMiddleware(BaseMiddleware):
             updates.ATMWidgetQuery
         )
     ):
+        """Throttle incoming updates per user using one or more windows.
+        
+        Must be instantiated inside a running event loop: the dict-based
+        storage starts a background cleanup task on creation.
+        
+        Args:
+            windows: Windows to check every update against, in order.
+                An update is dropped as soon as any window throttles it.
+                Window names must be unique.
+            bypass_user_ids: Telegram IDs of users that are never throttled.
+            redis: Async Redis client to store throttling state in. If not
+                given, an in-memory dict is used.
+            updates_to_throttle: Update types to throttle. Updates of other
+                types pass through untouched. Messages that are part of
+                an album (media group) are never throttled.
+        
+        Raises:
+            ValueError: If two windows have the same name.
+        """
         self.throttling_storage = ThrottlingStorage(redis)
         self.windows = tuple(windows)
         self.bypass_user_ids = frozenset(bypass_user_ids or ())
