@@ -11,9 +11,20 @@ class Context:
 
 
 class BaseAction(ABC):
+    """Base class for actions performed when a user gets muted.
+    
+    Subclass it and implement `perform_action`, then pass an instance
+    to `Window(action=...)`.
+    """
     @abstractmethod
     async def perform_action(self, context: Context):
-        pass
+        """Perform the action.
+
+        Called once per mute, when the user exceeds the window's limit.
+
+        Args:
+            context: Information about the muted user.
+        """
 
 
 class SendMessageAction(BaseAction):

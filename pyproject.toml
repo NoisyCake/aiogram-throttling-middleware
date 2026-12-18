@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "aiogram-throttling-middleware"
 dynamic = ["version"]
-description = "Throttling middleware which works with Aiogram Updates"
+description = "Throttling middleware for Aiogram bots"
 readme = "README.md"
 license = "MIT"
 authors = [

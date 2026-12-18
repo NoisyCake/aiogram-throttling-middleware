@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from redis.asyncio import Redis
 
 from . import updates
-from .actions import BaseAction
+from .window import Window
 from .storage import ThrottlingStorage
 
 
@@ -20,26 +20,53 @@ logger = logging.getLogger(__name__)
 class ThrottlingMiddleware(BaseMiddleware):
     def __init__(
         self,
-        window1_size: int = 1, window1_limit: int = 3,
-        window2_size: int = 10, window2_limit: int = 8,
+        windows: Iterable[Window] = (
+            Window(
+                name='window1',
+                size=1,
+                limit=3
+            ),
+            Window(
+                name='window2',
+                size=10,
+                limit=8
+            )
+        ),
         bypass_user_ids: Iterable[int] | None = None,
         redis: Redis | None = None,
-        action_on_limit_hit: BaseAction | None = None,
-        updates_to_throttle: tuple[type[updates.ATMUpdate], ...] = (
+        updates_to_throttle: Iterable[type[updates.ATMUpdate]] = (
             updates.ATMMessage,
             updates.ATMEditedMessage,
             updates.ATMCallbackQuery,
             updates.ATMWidgetQuery
         )
     ):
+        """Throttle incoming updates per user using one or more windows.
+        
+        Must be instantiated inside a running event loop: the dict-based
+        storage starts a background cleanup task on creation.
+        
+        Args:
+            windows: Windows to check every update against, in order.
+                An update is dropped as soon as any window throttles it.
+                Window names must be unique.
+            bypass_user_ids: Telegram IDs of users that are never throttled.
+            redis: Async Redis client to store throttling state in. If not
+                given, an in-memory dict is used.
+            updates_to_throttle: Update types to throttle. Updates of other
+                types pass through untouched. Messages that are part of
+                an album (media group) are never throttled.
+        
+        Raises:
+            ValueError: If two windows have the same name.
+        """
         self.throttling_storage = ThrottlingStorage(redis)
-        self.window1_size = window1_size
-        self.window1_limit = window1_limit
-        self.window2_size = window2_size
-        self.window2_limit = window2_limit
+        self.windows = tuple(windows)
         self.bypass_user_ids = frozenset(bypass_user_ids or ())
-        self.action_on_limit_hit = action_on_limit_hit
-        self.updates_to_throttle = updates_to_throttle
+        self.updates_to_throttle = frozenset(updates_to_throttle)
+        
+        if len({window.name for window in self.windows}) != len(self.windows):
+            raise ValueError("Window names must be unique")
     
     
     async def __call__(
@@ -48,7 +75,7 @@ class ThrottlingMiddleware(BaseMiddleware):
         event: TelegramObject,
         data: dict[str, Any]
     ):
-        if not isinstance(event, Update):
+        if not isinstance(event, Update) or data.get('bot') is None:
             return await handler(event, data)
         
         user_id = self.get_user_tg_id_from_update(event)
@@ -58,26 +85,14 @@ class ThrottlingMiddleware(BaseMiddleware):
         ):
             return await handler(event, data)
         
-        result1 = await self.throttling_storage.set_window(
-            bot=data['bot'],
-            name='window1',
-            window_size=self.window1_size,
-            window_limit=self.window1_limit,
-            user_tg_id=user_id
-        )
-        if not result1:
-            return
-        
-        result2 = await self.throttling_storage.set_window(
-            bot=data['bot'],
-            name='window2',
-            window_size=self.window2_size,
-            window_limit=self.window2_limit,
-            user_tg_id=user_id,
-            action_on_limit_hit=self.action_on_limit_hit
-        )
-        if not result2:
-            return
+        for window in self.windows:
+            result = await self.throttling_storage.set_window(
+                window=window,
+                bot=data['bot'],
+                user_tg_id=user_id
+            )
+            if not result:
+                return
         
         logger.debug("Update goes further")
         return await handler(event, data)
