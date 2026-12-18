@@ -1,13 +1,14 @@
-from dataclasses import dataclass
+from pydantic import BaseModel, ConfigDict, PositiveInt
 
 from .actions import BaseAction
 
 
-@dataclass(frozen=True, kw_only=True)
-class Window:
+class Window(BaseModel):
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+    
     name: str
-    size: int
-    limit: int
+    size: PositiveInt
+    limit: PositiveInt
     mute_duration: int | None = None
     extend_mute: bool = True
     action: BaseAction | None = None
