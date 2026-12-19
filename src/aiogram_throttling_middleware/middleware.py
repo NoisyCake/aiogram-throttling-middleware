@@ -5,14 +5,14 @@ from typing import Any, TYPE_CHECKING
 from collections.abc import Iterable, Callable, Awaitable
 
 from aiogram import Bot, BaseMiddleware
-from aiogram.types import Update, TelegramObject
+from aiogram.types import Update, TelegramObject, InputRichMessage
 from aiogram.dispatcher.middlewares.user_context import EventContext
 if TYPE_CHECKING:
     from redis.asyncio import Redis
 
 from . import updates
 from .window import Window
-from .actions import Context
+from .actions import Context, SendMessageAction
 from .storage import ThrottlingStorage, SetWindowResult
 
 
@@ -69,6 +69,51 @@ class ThrottlingMiddleware(BaseMiddleware):
         
         if len({window.name for window in self.windows}) != len(self.windows):
             raise ValueError("Window names must be unique")
+    
+    
+    @classmethod
+    def simple(
+        cls,
+        short_size: int = 1,
+        short_limit: int = 3,
+        long_size: int = 10,
+        long_limit: int = 8,
+        message_on_long_limit_hit: str | InputRichMessage | None = None
+    ):
+        """Create a middleware with two preset windows.
+        
+        A short window catches bursts of updates, a long one catches
+        sustained spam. Must be called inside a running event loop.
+        
+        Args:
+            short_size: Short window length in seconds.
+            short_limit: Maximum number of updates within the short window.
+            long_size: Long window length in seconds.
+            long_limit: Maximum number of updates within the long window.
+            message_on_long_limit_hit: Message sent to the user when they
+                exceed the long window's limit.
+        """
+        action = (
+            SendMessageAction(message_on_long_limit_hit)
+            if message_on_long_limit_hit is not None
+            else None
+        )
+        
+        return cls(
+            windows=(
+                Window(
+                    name='short',
+                    size=short_size,
+                    limit=short_limit
+                ),
+                Window(
+                    name='long',
+                    size=long_size,
+                    limit=long_limit,
+                    action=action
+                )
+            )
+        )
     
     
     async def __call__(

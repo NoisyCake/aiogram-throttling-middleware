@@ -52,6 +52,14 @@ Every feature is described in more detail below. Default values and raised excep
 
 The middleware must be instantiated inside a running async loop. The best place to do it is right where you register middlewares, in the `main` function.
 
+Beginners can use the `simple` constructor, which has easy-to-understand parameters and is probably a good fit for 90% of simple bots. `simple` creates two windows: `short` (1 s, limit 3) against active spam and `long` (10 s, limit 8) against slower flooding.
+
+All values can be changed via the `short_size`, `short_limit`, `long_size` and `long_limit` parameters. You can pass a message (`str` or `InputRichMessage`) to `message_on_long_limit_hit`, and the user will receive it when muted by the second window:
+
+```python
+ThrottlingMiddleware.simple(message_on_long_limit_hit="Throttling")
+```
+
 ### Example
 
 ```python
@@ -76,7 +84,7 @@ async def process_message(message: Message):
 async def main() -> None:
     dp.include_router(router)
     
-    dp.update.middleware(ThrottlingMiddleware())
+    dp.update.middleware(ThrottlingMiddleware.simple())
     
     await dp.start_polling(bot)
 
@@ -86,6 +94,8 @@ if __name__ == "__main__":
 ```
 
 ![usage](https://raw.githubusercontent.com/NoisyCake/aiogram-throttling-middleware/main/docs/images/usage.png)
+
+## Advanced usage
 
 ### Windows
 
@@ -131,16 +141,8 @@ from aiogram_throttling_middleware import ThrottlingMiddleware, Window
 
 
 class SendMessageAction(BaseAction):
-    def __init__(
-        self, message: str | None = None,
-        rich_message: InputRichMessage | None = None
-    ):
+    def __init__(self, message: str | InputRichMessage):
         self.message = message
-        self.rich_message = rich_message
-        if message is None and rich_message is None:
-            raise ValueError(
-                "Either 'message' or 'rich_message' must be provided"
-            )
     
     
     async def perform_action(
@@ -151,19 +153,19 @@ class SendMessageAction(BaseAction):
         if chat_id is None:
             return
         
-        if self.message is not None:
+        if isinstance(self.message, InputRichMessage):
+            await context.bot.send_rich_message(
+                chat_id=chat_id,
+                message_thread_id=ec.thread_id,
+                business_connection_id=ec.business_connection_id,
+                rich_message=self.message,
+            )
+        else:
             await context.bot.send_message(
                 chat_id=chat_id,
                 message_thread_id=ec.thread_id,
                 business_connection_id=ec.business_connection_id,
                 text=self.message,
-            )
-        elif self.rich_message is not None:
-            await context.bot.send_rich_message(
-                chat_id=chat_id,
-                message_thread_id=ec.thread_id,
-                business_connection_id=ec.business_connection_id,
-                rich_message=self.rich_message,
             )
 
 

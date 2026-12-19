@@ -30,16 +30,8 @@ class BaseAction(ABC):
 
 
 class SendMessageAction(BaseAction):
-    def __init__(
-        self, message: str | None = None,
-        rich_message: InputRichMessage | None = None
-    ):
+    def __init__(self, message: str | InputRichMessage):
         self.message = message
-        self.rich_message = rich_message
-        if message is None and rich_message is None:
-            raise ValueError(
-                "Either 'message' or 'rich_message' must be provided"
-            )
     
     
     async def perform_action(
@@ -50,17 +42,17 @@ class SendMessageAction(BaseAction):
         if chat_id is None:
             return
         
-        if self.message is not None:
+        if isinstance(self.message, InputRichMessage):
+            await context.bot.send_rich_message(
+                chat_id=chat_id,
+                message_thread_id=ec.thread_id,
+                business_connection_id=ec.business_connection_id,
+                rich_message=self.message,
+            )
+        else:
             await context.bot.send_message(
                 chat_id=chat_id,
                 message_thread_id=ec.thread_id,
                 business_connection_id=ec.business_connection_id,
                 text=self.message,
-            )
-        elif self.rich_message is not None:
-            await context.bot.send_rich_message(
-                chat_id=chat_id,
-                message_thread_id=ec.thread_id,
-                business_connection_id=ec.business_connection_id,
-                rich_message=self.rich_message,
             )
