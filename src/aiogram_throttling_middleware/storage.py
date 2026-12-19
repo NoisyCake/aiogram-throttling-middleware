@@ -3,17 +3,22 @@ from __future__ import annotations
 import time
 import logging
 import asyncio
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from aiogram import Bot
 if TYPE_CHECKING:
     from redis.asyncio import Redis
 
 from .window import Window
-from .actions import Context, BaseAction
 
 
 logger = logging.getLogger(__name__)
+
+
+class SetWindowResult(StrEnum):
+    PASS = 'pass'
+    MUTE = 'mute'
+    BLOCK = 'block'
 
 
 class ThrottlingStorage:
@@ -31,20 +36,17 @@ class ThrottlingStorage:
     async def set_window(
         self,
         window: Window,
-        bot: Bot,
         user_tg_id: int
-    ) -> bool:
+    ) -> SetWindowResult:
         if self.redis is not None:
             return await self._set_window_with_redis(
                 window=window,
-                bot=bot,
                 redis=self.redis,
                 user_tg_id=user_tg_id
             )
         else:
             return await self._set_window_default(
                 window=window,
-                bot=bot,
                 user_tg_id=user_tg_id
             )
     
@@ -52,9 +54,8 @@ class ThrottlingStorage:
     async def _set_window_default(
         self,
         window: Window,
-        bot: Bot,
         user_tg_id: int
-    ) -> bool:
+    ) -> SetWindowResult:
         key_name = f"{user_tg_id}:{window.name}"
         user_dict = self.throttling.setdefault(key_name, {})
         now = time.perf_counter()
@@ -69,34 +70,26 @@ class ThrottlingStorage:
         count = user_dict['count']
         
         if count > window.limit:
+            logger.debug(f"Throttling for window {window.name}")
             # Mute user on first update over the limit
             if count == window.limit + 1:
                 user_dict['expires_at'] = now + window.effective_mute_duration
-                
-                if window.action is not None:
-                    await self.__perform_action(
-                        bot=bot,
-                        window_name=window.name,
-                        user_tg_id=user_tg_id,
-                        action=window.action
-                    )
+                return SetWindowResult.MUTE
             # Extend mute on update if already muted
             elif window.extend_mute:
                 user_dict['expires_at'] = now + window.effective_mute_duration
             
-            logger.debug(f"Throttling for window {window.name}")
-            return False
+            return SetWindowResult.BLOCK
         
-        return True
+        return SetWindowResult.PASS
     
     
     async def _set_window_with_redis(
         self,
         window: Window,
-        bot: Bot,
         redis: Redis,
         user_tg_id: int
-    ) -> bool:
+    ) -> SetWindowResult:
         key_name = f"throttling:{user_tg_id}:{window.name}"
         
         # Increase update counter and start the window if it's new
@@ -106,39 +99,18 @@ class ThrottlingStorage:
             count, _ = await pipe.execute()
         
         if count > window.limit:
+            logger.debug(f"Throttling for window {window.name}")
             # Mute user on first update over the limit
             if count == window.limit + 1:
                 await redis.expire(key_name, window.effective_mute_duration)
-                
-                if window.action is not None:
-                    await self.__perform_action(
-                        bot=bot,
-                        window_name=window.name,
-                        user_tg_id=user_tg_id,
-                        action=window.action
-                    )
+                return SetWindowResult.MUTE
             # Extend mute on update if already muted
             elif window.extend_mute:
                 await redis.expire(key_name, window.effective_mute_duration)
             
-            logger.debug(f"Throttling for window {window.name}")
-            return False
+            return SetWindowResult.BLOCK
         
-        return True
-    
-    
-    async def __perform_action(
-        self,
-        bot: Bot,
-        window_name: str,
-        user_tg_id: int,
-        action: BaseAction
-    ):
-        await action.perform_action(context=Context(
-            bot=bot,
-            user_tg_id=user_tg_id
-        ))
-        logger.debug(f"Throttle action completed for window {window_name}")
+        return SetWindowResult.PASS
     
     
     async def __throttling_dict_cleanup_loop(self):

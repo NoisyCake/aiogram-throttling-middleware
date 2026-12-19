@@ -11,7 +11,8 @@ if TYPE_CHECKING:
 
 from . import updates
 from .window import Window
-from .storage import ThrottlingStorage
+from .actions import Context
+from .storage import ThrottlingStorage, SetWindowResult
 
 
 logger = logging.getLogger(__name__)
@@ -88,10 +89,17 @@ class ThrottlingMiddleware(BaseMiddleware):
         for window in self.windows:
             result = await self.throttling_storage.set_window(
                 window=window,
-                bot=data['bot'],
                 user_tg_id=user_id
             )
-            if not result:
+            
+            if result == SetWindowResult.MUTE and window.action is not None:
+                await window.action.perform_action(context=Context(
+                    bot=data['bot'],
+                    user_tg_id=user_id
+                ))
+                logger.debug(f"Throttle action completed for window {window.name}")
+            
+            if result in (SetWindowResult.BLOCK, SetWindowResult.MUTE):
                 return
         
         logger.debug("Update goes further")
