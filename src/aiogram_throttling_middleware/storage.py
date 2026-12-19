@@ -36,17 +36,20 @@ class ThrottlingStorage:
     async def set_window(
         self,
         window: Window,
+        bot_id: int,
         user_tg_id: int
     ) -> SetWindowResult:
         if self.redis is not None:
             return await self._set_window_with_redis(
                 window=window,
                 redis=self.redis,
+                bot_id=bot_id,
                 user_tg_id=user_tg_id
             )
         else:
             return await self._set_window_default(
                 window=window,
+                bot_id=bot_id,
                 user_tg_id=user_tg_id
             )
     
@@ -54,9 +57,10 @@ class ThrottlingStorage:
     async def _set_window_default(
         self,
         window: Window,
+        bot_id: int,
         user_tg_id: int
     ) -> SetWindowResult:
-        key_name = f"{user_tg_id}:{window.name}"
+        key_name = f"{bot_id}:{user_tg_id}:{window.name}"
         user_dict = self.throttling.setdefault(key_name, {})
         now = time.perf_counter()
         
@@ -88,9 +92,10 @@ class ThrottlingStorage:
         self,
         window: Window,
         redis: Redis,
+        bot_id: int,
         user_tg_id: int
     ) -> SetWindowResult:
-        key_name = f"throttling:{user_tg_id}:{window.name}"
+        key_name = f"atm_throttling:{bot_id}:{user_tg_id}:{window.name}"
         
         # Increase update counter and start the window if it's new
         async with redis.pipeline() as pipe:

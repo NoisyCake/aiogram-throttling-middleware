@@ -4,8 +4,9 @@ import logging
 from typing import Any, TYPE_CHECKING
 from collections.abc import Iterable, Callable, Awaitable
 
-from aiogram import BaseMiddleware
+from aiogram import Bot, BaseMiddleware
 from aiogram.types import Update, TelegramObject
+from aiogram.dispatcher.middlewares.user_context import EventContext
 if TYPE_CHECKING:
     from redis.asyncio import Redis
 
@@ -76,7 +77,8 @@ class ThrottlingMiddleware(BaseMiddleware):
         event: TelegramObject,
         data: dict[str, Any]
     ):
-        if not isinstance(event, Update) or data.get('bot') is None:
+        bot: Bot | None = data.get('bot')
+        if not isinstance(event, Update) or bot is None:
             return await handler(event, data)
         
         user_id = self.get_user_tg_id_from_update(event)
@@ -89,13 +91,15 @@ class ThrottlingMiddleware(BaseMiddleware):
         for window in self.windows:
             result = await self.throttling_storage.set_window(
                 window=window,
+                bot_id=bot.id,
                 user_tg_id=user_id
             )
             
             if result == SetWindowResult.MUTE and window.action is not None:
                 await window.action.perform_action(context=Context(
-                    bot=data['bot'],
-                    user_tg_id=user_id
+                    bot=bot,
+                    update=event,
+                    event_context=data.get('event_context') or EventContext()
                 ))
                 logger.debug(f"Throttle action completed for window {window.name}")
             

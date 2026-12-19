@@ -13,6 +13,7 @@
 ## Преимущества
 
 - Тротлинг по окнам, количество, размеры, лимиты и другие параметры которых устанавливаются при инициализации
+- Поддержка нескольких ботов: лимиты считаются отдельно для каждого бота при общем `Dispatcher` или Redis-сервере
 - Кастомные действия при достижении лимитов окон
 - Белый список пользователей, к которым не будет применён тротлинг
 - Возможность выбрать `dict` или `redis` хранилище для работы мидлвари
@@ -145,15 +146,24 @@ class SendMessageAction(BaseAction):
     async def perform_action(
         self, context: Context
     ):
+        ec = context.event_context
+        chat_id = ec.chat_id or ec.user_id
+        if chat_id is None:
+            return
+        
         if self.message is not None:
             await context.bot.send_message(
-                chat_id=context.user_tg_id,
+                chat_id=chat_id,
+                message_thread_id=ec.thread_id,
+                business_connection_id=ec.business_connection_id,
                 text=self.message,
             )
         elif self.rich_message is not None:
             await context.bot.send_rich_message(
-                chat_id=context.user_tg_id,
-                rich_message=self.rich_message
+                chat_id=chat_id,
+                message_thread_id=ec.thread_id,
+                business_connection_id=ec.business_connection_id,
+                rich_message=self.rich_message,
             )
 
 
@@ -171,7 +181,7 @@ ThrottlingMiddleware(
 
 ![actions](https://raw.githubusercontent.com/NoisyCake/aiogram-throttling-middleware/main/docs/images/actions.png)
 
-`context` будет содержать два атрибута, к которым можно обращаться внутри `perform_action`: `user_tg_id: int` — Telegram-ID отправителя и `bot: Bot` — инстанс созданного Aiogram бота.
+`context` будет содержать три атрибута, к которым можно обращаться внутри `perform_action`: `bot: aiogram.Bot` — инстанс созданного Aiogram бота, которому пришёл апдейт, `update: Update` — Aiogram-объект пришедшего апдейта и `event_context: EventContext` — дополнительный контекст апдейта: [исходник](https://github.com/aiogram/aiogram/blob/dev-3.x/aiogram/dispatcher/middlewares/user_context.py).
 
 ### Белый список пользователей
 

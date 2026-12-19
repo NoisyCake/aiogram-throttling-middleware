@@ -13,6 +13,7 @@ This package provides a ready-to-use middleware for throttling updates in Aiogra
 ## Features
 
 - Window-based throttling: the number of windows, their sizes, limits and other parameters are set on initialization
+- Multi-bot support: limits are counted separately for each bot sharing a `Dispatcher` or a Redis server
 - Custom actions when window limits are hit
 - A whitelist of users who are never throttled
 - A choice of `dict` or `redis` storage for the middleware
@@ -145,15 +146,24 @@ class SendMessageAction(BaseAction):
     async def perform_action(
         self, context: Context
     ):
+        ec = context.event_context
+        chat_id = ec.chat_id or ec.user_id
+        if chat_id is None:
+            return
+        
         if self.message is not None:
             await context.bot.send_message(
-                chat_id=context.user_tg_id,
+                chat_id=chat_id,
+                message_thread_id=ec.thread_id,
+                business_connection_id=ec.business_connection_id,
                 text=self.message,
             )
         elif self.rich_message is not None:
             await context.bot.send_rich_message(
-                chat_id=context.user_tg_id,
-                rich_message=self.rich_message
+                chat_id=chat_id,
+                message_thread_id=ec.thread_id,
+                business_connection_id=ec.business_connection_id,
+                rich_message=self.rich_message,
             )
 
 
@@ -171,7 +181,7 @@ ThrottlingMiddleware(
 
 ![actions](https://raw.githubusercontent.com/NoisyCake/aiogram-throttling-middleware/main/docs/images/actions.png)
 
-`context` has two attributes you can access inside `perform_action`: `user_tg_id: int`, the sender's Telegram ID, and `bot: Bot`, the instance of your Aiogram bot.
+`context` has three attributes you can access inside `perform_action`: `bot: aiogram.Bot`, the instance of the Aiogram bot that received the update, `update: Update`, the Aiogram object of the incoming update, and `event_context: EventContext`, additional context of the update: [source](https://github.com/aiogram/aiogram/blob/dev-3.x/aiogram/dispatcher/middlewares/user_context.py).
 
 ### User whitelist
 
