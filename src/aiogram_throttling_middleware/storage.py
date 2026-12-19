@@ -59,15 +59,20 @@ class ThrottlingStorage:
         user_dict = self.throttling.setdefault(key_name, {})
         now = time.perf_counter()
         
+        # Start a new window if there is none or it has expired
         if 'expires_at' not in user_dict or now > user_dict['expires_at']:
             user_dict['count'] = 0
             user_dict['expires_at'] = now + window.size
         
+        # Increase update counter
         user_dict['count'] += 1
         count = user_dict['count']
         
         if count > window.limit:
+            # Mute user on first update over the limit
             if count == window.limit + 1:
+                user_dict['expires_at'] = now + window.effective_mute_duration
+                
                 if window.action is not None:
                     await self.__perform_action(
                         bot=bot,
@@ -75,8 +80,7 @@ class ThrottlingStorage:
                         user_tg_id=user_tg_id,
                         action=window.action
                     )
-                
-                user_dict['expires_at'] = now + window.effective_mute_duration
+            # Extend mute on update if already muted
             elif window.extend_mute:
                 user_dict['expires_at'] = now + window.effective_mute_duration
             
@@ -94,13 +98,18 @@ class ThrottlingStorage:
         user_tg_id: int
     ) -> bool:
         key_name = f"throttling:{user_tg_id}:{window.name}"
-        count = await redis.hincrby(key_name, 'count')
         
-        if count == 1:
-            await redis.expire(key_name, window.size)
+        # Increase update counter and start the window if it's new
+        async with redis.pipeline() as pipe:
+            pipe.hincrby(key_name, 'count')
+            pipe.expire(key_name, window.size, nx=True)
+            count, _ = await pipe.execute()
         
         if count > window.limit:
+            # Mute user on first update over the limit
             if count == window.limit + 1:
+                await redis.expire(key_name, window.effective_mute_duration)
+                
                 if window.action is not None:
                     await self.__perform_action(
                         bot=bot,
@@ -108,11 +117,9 @@ class ThrottlingStorage:
                         user_tg_id=user_tg_id,
                         action=window.action
                     )
-                
+            # Extend mute on update if already muted
+            elif window.extend_mute:
                 await redis.expire(key_name, window.effective_mute_duration)
-            else:
-                if window.extend_mute:
-                    await redis.expire(key_name, window.effective_mute_duration)
             
             logger.debug(f"Throttling for window {window.name}")
             return False

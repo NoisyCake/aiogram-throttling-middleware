@@ -58,7 +58,7 @@ class ThrottlingMiddleware(BaseMiddleware):
                 an album (media group) are never throttled.
         
         Raises:
-            ValueError: If two windows have the same name.
+            ValueError: If two or more windows have the same name.
         """
         self.throttling_storage = ThrottlingStorage(redis)
         self.windows = tuple(windows)
