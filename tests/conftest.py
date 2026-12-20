@@ -7,17 +7,17 @@ from aiogram_throttling_middleware.storage import ThrottlingStorage
 
 
 @pytest.fixture
-def first_tg_id():
+def first_user_id():
     return 111111111
 
 
 @pytest.fixture
-def second_tg_id():
+def second_user_id():
     return 222222222
 
 
 @pytest.fixture
-def third_tg_id():
+def third_user_id():
     return 333333333
 
 

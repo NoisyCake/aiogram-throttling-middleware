@@ -1,7 +1,9 @@
+# pyright: reportPrivateUsage=false
 import logging
+import asyncio
 
 import pytest
-from pytest_mock import MockType
+from pytest_mock import MockType, MockerFixture
 
 
 from aiogram_throttling_middleware.window import Window
@@ -15,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 @pytest.mark.asyncio
 async def test_pass(
-    first_tg_id: int, first_bot_id: int,
+    first_user_id: int, first_bot_id: int,
     throttling_storage: ThrottlingStorage,
     timer: MockType
 ):
@@ -23,7 +25,7 @@ async def test_pass(
     
     results = [
         await throttling_storage.set_window(
-            window=window, bot_id=first_bot_id, user_tg_id=first_tg_id
+            window=window, bot_id=first_bot_id, user_tg_id=first_user_id
         )
         for _ in range(3)
     ]
@@ -32,7 +34,7 @@ async def test_pass(
     
     results.extend([
         await throttling_storage.set_window(
-            window=window, bot_id=first_bot_id, user_tg_id=first_tg_id
+            window=window, bot_id=first_bot_id, user_tg_id=first_user_id
         )
         for _ in range(3)
     ])
@@ -49,14 +51,14 @@ async def test_pass(
 
 @pytest.mark.asyncio
 async def test_mute(
-    first_tg_id: int, first_bot_id: int,
+    first_user_id: int, first_bot_id: int,
     throttling_storage: ThrottlingStorage
 ):
     window = Window(name='window', size=1, limit=3)
     
     results = [
         await throttling_storage.set_window(
-            window=window, bot_id=first_bot_id, user_tg_id=first_tg_id
+            window=window, bot_id=first_bot_id, user_tg_id=first_user_id
         )
         for _ in range(4)
     ]
@@ -71,7 +73,7 @@ async def test_mute(
 
 @pytest.mark.asyncio
 async def test_block(
-    first_tg_id: int, first_bot_id: int,
+    first_user_id: int, first_bot_id: int,
     throttling_storage: ThrottlingStorage,
     timer: MockType
 ):
@@ -79,7 +81,7 @@ async def test_block(
     
     results = [
         await throttling_storage.set_window(
-            window=window, bot_id=first_bot_id, user_tg_id=first_tg_id
+            window=window, bot_id=first_bot_id, user_tg_id=first_user_id
         )
         for _ in range(5)
     ]
@@ -88,7 +90,7 @@ async def test_block(
     
     results.extend([
         await throttling_storage.set_window(
-            window=window, bot_id=first_bot_id, user_tg_id=first_tg_id
+            window=window, bot_id=first_bot_id, user_tg_id=first_user_id
         )
         for _ in range(2)
     ])
@@ -106,7 +108,7 @@ async def test_block(
 
 @pytest.mark.asyncio
 async def test_extend_mute(
-    first_tg_id: int, first_bot_id: int,
+    first_user_id: int, first_bot_id: int,
     throttling_storage: ThrottlingStorage,
     timer: MockType
 ):
@@ -114,7 +116,7 @@ async def test_extend_mute(
     
     results = [
         await throttling_storage.set_window(
-            window=window, bot_id=first_bot_id, user_tg_id=first_tg_id
+            window=window, bot_id=first_bot_id, user_tg_id=first_user_id
         )
         for _ in range(2)
     ]
@@ -122,13 +124,13 @@ async def test_extend_mute(
     timer.return_value += 1
     
     results.append(await throttling_storage.set_window(
-        window=window, bot_id=first_bot_id, user_tg_id=first_tg_id
+        window=window, bot_id=first_bot_id, user_tg_id=first_user_id
     ))
     
     timer.return_value += 1
     
     results.append(await throttling_storage.set_window(
-        window=window, bot_id=first_bot_id, user_tg_id=first_tg_id
+        window=window, bot_id=first_bot_id, user_tg_id=first_user_id
     ))
     
     assert results == [
@@ -141,7 +143,7 @@ async def test_extend_mute(
 
 @pytest.mark.asyncio
 async def test_no_extend_mute(
-    first_tg_id: int, first_bot_id: int,
+    first_user_id: int, first_bot_id: int,
     throttling_storage: ThrottlingStorage,
     timer: MockType
 ):
@@ -149,7 +151,7 @@ async def test_no_extend_mute(
     
     results = [
         await throttling_storage.set_window(
-            window=window, bot_id=first_bot_id, user_tg_id=first_tg_id
+            window=window, bot_id=first_bot_id, user_tg_id=first_user_id
         )
         for _ in range(2)
     ]
@@ -157,13 +159,13 @@ async def test_no_extend_mute(
     timer.return_value += 1
     
     results.append(await throttling_storage.set_window(
-        window=window, bot_id=first_bot_id, user_tg_id=first_tg_id
+        window=window, bot_id=first_bot_id, user_tg_id=first_user_id
     ))
     
     timer.return_value += 1
     
     results.append(await throttling_storage.set_window(
-        window=window, bot_id=first_bot_id, user_tg_id=first_tg_id
+        window=window, bot_id=first_bot_id, user_tg_id=first_user_id
     ))
     
     assert results == [
@@ -176,7 +178,7 @@ async def test_no_extend_mute(
 
 @pytest.mark.asyncio
 async def test_mute_duration(
-    first_tg_id: int, first_bot_id: int,
+    first_user_id: int, first_bot_id: int,
     throttling_storage: ThrottlingStorage,
     timer: MockType
 ):
@@ -184,7 +186,7 @@ async def test_mute_duration(
     
     results = [
         await throttling_storage.set_window(
-            window=window, bot_id=first_bot_id, user_tg_id=first_tg_id
+            window=window, bot_id=first_bot_id, user_tg_id=first_user_id
         )
         for _ in range(2)
     ]
@@ -192,13 +194,13 @@ async def test_mute_duration(
     timer.return_value += 10
     
     results.append(await throttling_storage.set_window(
-        window=window, bot_id=first_bot_id, user_tg_id=first_tg_id
+        window=window, bot_id=first_bot_id, user_tg_id=first_user_id
     ))
     
     timer.return_value += 11
     
     results.append(await throttling_storage.set_window(
-        window=window, bot_id=first_bot_id, user_tg_id=first_tg_id
+        window=window, bot_id=first_bot_id, user_tg_id=first_user_id
     ))
     
     assert results == [
@@ -211,7 +213,7 @@ async def test_mute_duration(
 
 @pytest.mark.asyncio
 async def test_multi_users(
-    first_tg_id: int, second_tg_id: int, third_tg_id: int,
+    first_user_id: int, second_user_id: int, third_user_id: int,
     first_bot_id: int,
     throttling_storage: ThrottlingStorage
 ):
@@ -219,19 +221,19 @@ async def test_multi_users(
     
     user1_results = [
         await throttling_storage.set_window(
-            window=window, bot_id=first_bot_id, user_tg_id=first_tg_id
+            window=window, bot_id=first_bot_id, user_tg_id=first_user_id
         )
         for _ in range(4)
     ]
     user2_results = [
         await throttling_storage.set_window(
-            window=window, bot_id=first_bot_id, user_tg_id=second_tg_id
+            window=window, bot_id=first_bot_id, user_tg_id=second_user_id
         )
         for _ in range(5)
     ]
     user3_results = [
         await throttling_storage.set_window(
-            window=window, bot_id=first_bot_id, user_tg_id=third_tg_id
+            window=window, bot_id=first_bot_id, user_tg_id=third_user_id
         )
         for _ in range(2)
     ]
@@ -257,7 +259,7 @@ async def test_multi_users(
 
 @pytest.mark.asyncio
 async def test_multi_bots(
-    first_tg_id: int,
+    first_user_id: int,
     first_bot_id: int, second_bot_id: int, third_bot_id: int,
     throttling_storage: ThrottlingStorage
 ):
@@ -265,19 +267,19 @@ async def test_multi_bots(
     
     bot1_results = [
         await throttling_storage.set_window(
-            window=window, bot_id=first_bot_id, user_tg_id=first_tg_id
+            window=window, bot_id=first_bot_id, user_tg_id=first_user_id
         )
         for _ in range(4)
     ]
     bot2_results = [
         await throttling_storage.set_window(
-            window=window, bot_id=second_bot_id, user_tg_id=first_tg_id
+            window=window, bot_id=second_bot_id, user_tg_id=first_user_id
         )
         for _ in range(5)
     ]
     bot3_results = [
         await throttling_storage.set_window(
-            window=window, bot_id=third_bot_id, user_tg_id=first_tg_id
+            window=window, bot_id=third_bot_id, user_tg_id=first_user_id
         )
         for _ in range(2)
     ]
@@ -298,4 +300,37 @@ async def test_multi_bots(
     assert bot3_results == [
         SetWindowResult.PASS,
         SetWindowResult.PASS
+    ]
+
+
+@pytest.mark.asyncio
+async def test_dict_cleanup(
+    first_user_id: int, first_bot_id: int,
+    mocker: MockerFixture, timer: MockType
+):
+    storage = ThrottlingStorage(redis=None)
+    storage._cleanup_task.cancel()
+    
+    await storage.set_window(
+        Window(name='window1', size=1, limit=3),
+        bot_id=first_bot_id,
+        user_tg_id=first_user_id
+    )
+    await storage.set_window(
+        Window(name='window2', size=2, limit=3),
+        bot_id=first_bot_id,
+        user_tg_id=first_user_id
+    )
+    
+    timer.return_value += 1.1
+    
+    mocker.patch(
+        'aiogram_throttling_middleware.storage.asyncio.sleep',
+        side_effect=[None, asyncio.CancelledError()]
+    )
+    with pytest.raises(asyncio.CancelledError):
+        await storage._throttling_dict_cleanup_loop()
+    
+    assert list(storage.throttling) == [
+        f'{first_bot_id}:{first_user_id}:window2'
     ]
