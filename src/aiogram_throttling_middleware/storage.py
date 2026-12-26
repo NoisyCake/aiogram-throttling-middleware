@@ -25,12 +25,10 @@ class ThrottlingStorage:
     def __init__(self, redis: Redis | None):
         self.redis = redis
         
+        self._cleanup_task: asyncio.Task[None] | None = None
         if redis is None:
             self.throttling: dict[str, dict[str, int | float]] = {}
             
-            self._cleanup_task = asyncio.create_task(
-                self.__throttling_dict_cleanup_loop()
-            )
     
     
     async def set_window(
@@ -39,16 +37,16 @@ class ThrottlingStorage:
         bot_id: int,
         user_tg_id: int
     ) -> SetWindowResult:
-        if self.redis is not None:
-            return await self._set_window_with_redis(
+        if self.redis is None:
+            return await self._set_window_default(
                 window=window,
-                redis=self.redis,
                 bot_id=bot_id,
                 user_tg_id=user_tg_id
             )
         else:
-            return await self._set_window_default(
+            return await self._set_window_with_redis(
                 window=window,
+                redis=self.redis,
                 bot_id=bot_id,
                 user_tg_id=user_tg_id
             )
@@ -60,6 +58,11 @@ class ThrottlingStorage:
         bot_id: int,
         user_tg_id: int
     ) -> SetWindowResult:
+        if self._cleanup_task is None:
+            self._cleanup_task = asyncio.create_task(
+                self._throttling_dict_cleanup_loop()
+            )
+        
         key_name = f"{bot_id}:{user_tg_id}:{window.name}"
         user_dict = self.throttling.setdefault(key_name, {})
         now = time.perf_counter()
@@ -118,7 +121,7 @@ class ThrottlingStorage:
         return SetWindowResult.PASS
     
     
-    async def __throttling_dict_cleanup_loop(self):
+    async def _throttling_dict_cleanup_loop(self):
         while True:
             await asyncio.sleep(60 * 15)
             

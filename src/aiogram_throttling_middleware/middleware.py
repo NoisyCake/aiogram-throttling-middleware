@@ -45,9 +45,6 @@ class ThrottlingMiddleware(BaseMiddleware):
     ):
         """Throttle incoming updates per user using one or more windows.
         
-        Must be instantiated inside a running event loop: the dict-based
-        storage starts a background cleanup task on creation.
-        
         Args:
             windows: Windows to check every update against, in order.
                 An update is dropped as soon as any window throttles it.
@@ -83,7 +80,7 @@ class ThrottlingMiddleware(BaseMiddleware):
         """Create a middleware with two preset windows.
         
         A short window catches bursts of updates, a long one catches
-        sustained spam. Must be called inside a running event loop.
+        sustained spam.
         
         Args:
             short_size: Short window length in seconds.
@@ -206,6 +203,9 @@ class ThrottlingMiddleware(BaseMiddleware):
                 event.chat_join_request.from_user.id
             )
         elif event.business_message:
+            # Do not throttle albums
+            if event.business_message.media_group_id is not None:
+                return None
             if event.business_message.from_user is None:
                 return None
             update = updates.ATMBusinessMessage(

@@ -49,9 +49,6 @@ The internals are fairly simple. For every user who sends an update to the bot, 
 Every feature is described in more detail below. Default values and raised exceptions are documented in the package's docstrings.
 
 ## Usage
-
-The middleware must be instantiated inside a running async loop. The best place to do it is right where you register middlewares, in the `main` function.
-
 Beginners can use the `simple` constructor, which has easy-to-understand parameters and is probably a good fit for 90% of simple bots. `simple` creates two windows: `short` (1 s, limit 3) against active spam and `long` (10 s, limit 8) against slower flooding.
 
 All values can be changed via the `short_size`, `short_limit`, `long_size` and `long_limit` parameters. You can pass a message (`str` or `InputRichMessage`) to `message_on_long_limit_hit`, and the user will receive it when muted by the second window:
@@ -223,6 +220,9 @@ ThrottlingMiddleware(
     )
 )
 ```
+
+> [!NOTE]
+> Albums (media groups) are never throttled and do not count towards window limits.
 
 ## License
 
