@@ -9,4 +9,7 @@ wheels/
 # Virtual environments
 .venv
 
+# Pytest-generated files
+.coverage
+
 NOTES.md

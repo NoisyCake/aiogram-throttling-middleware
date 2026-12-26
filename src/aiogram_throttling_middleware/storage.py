@@ -28,7 +28,6 @@ class ThrottlingStorage:
         self._cleanup_task: asyncio.Task[None] | None = None
         if redis is None:
             self.throttling: dict[str, dict[str, int | float]] = {}
-            
     
     
     async def set_window(
