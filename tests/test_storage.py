@@ -5,7 +5,6 @@ import asyncio
 import pytest
 from pytest_mock import MockType, MockerFixture
 
-
 from aiogram_throttling_middleware.window import Window
 from aiogram_throttling_middleware.storage import (
     ThrottlingStorage, SetWindowResult
@@ -309,7 +308,6 @@ async def test_dict_cleanup(
     mocker: MockerFixture, timer: MockType
 ):
     storage = ThrottlingStorage(redis=None)
-    storage._cleanup_task.cancel()
     
     await storage.set_window(
         Window(name='window1', size=1, limit=3),
@@ -321,6 +319,8 @@ async def test_dict_cleanup(
         bot_id=first_bot_id,
         user_tg_id=first_user_id
     )
+    assert storage._cleanup_task is not None
+    storage._cleanup_task.cancel()
     
     timer.return_value += 1.1
     
